@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.app.AlertDialog;
+import android.widget.Toast;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -16,7 +20,9 @@ import android.widget.TextView;
 
 public class MainActivity extends Activity {
     // Demonstration gate only. A PIN embedded in an APK is not real security.
-    private static final String DEMO_PIN = "2580";
+    private static final String PREFS = "settings_lock_prefs";
+    private static final String PIN_KEY = "admin_pin";
+    private String getPin() { return getSharedPreferences(PREFS, MODE_PRIVATE).getString(PIN_KEY, "2580"); }
 
     private DevicePolicyManager dpm;
     private ComponentName admin;
@@ -71,7 +77,7 @@ public class MainActivity extends Activity {
         Button enter = new Button(this);
         enter.setText("כניסה");
         enter.setOnClickListener(v -> {
-            if (DEMO_PIN.equals(pinInput.getText().toString())) {
+            if (getPin().equals(pinInput.getText().toString())) {
                 showDashboard();
             } else {
                 message.setText("הקוד שגוי. נסה שוב.");
@@ -104,6 +110,20 @@ public class MainActivity extends Activity {
         refresh.setOnClickListener(v -> refreshStatus());
         root.addView(refresh, new LinearLayout.LayoutParams(-1, -2));
 
+        Button changePin = new Button(this);
+        changePin.setText("שינוי קוד כניסה");
+        changePin.setOnClickListener(v -> showChangePinDialog());
+        root.addView(changePin, new LinearLayout.LayoutParams(-1, -2));
+
+        Button appSettings = new Button(this);
+        appSettings.setText("פתיחת הגדרות האפליקציה להסרה");
+        appSettings.setOnClickListener(v -> {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        });
+        root.addView(appSettings, new LinearLayout.LayoutParams(-1, -2));
+
         Button back = new Button(this);
         back.setText("יציאה");
         back.setOnClickListener(v -> showPinScreen());
@@ -117,6 +137,37 @@ public class MainActivity extends Activity {
 
         setContentView(root);
         refreshStatus();
+    }
+
+
+    private void showChangePinDialog() {
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        fields.setPadding(24, 8, 24, 0);
+        EditText newPin = new EditText(this);
+        newPin.setHint("קוד חדש (4 עד 12 ספרות)");
+        newPin.setSingleLine(true);
+        newPin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        fields.addView(newPin);
+        EditText confirm = new EditText(this);
+        confirm.setHint("אימות הקוד החדש");
+        confirm.setSingleLine(true);
+        confirm.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        fields.addView(confirm);
+        new AlertDialog.Builder(this).setTitle("שינוי קוד כניסה").setView(fields)
+                .setNegativeButton("ביטול", null)
+                .setPositiveButton("שמור", (d, w) -> {
+                    String a = newPin.getText().toString();
+                    String b = confirm.getText().toString();
+                    if (!a.matches("[0-9]{4,12}")) {
+                        Toast.makeText(this, "הקוד חייב להכיל 4 עד 12 ספרות", Toast.LENGTH_LONG).show();
+                    } else if (!a.equals(b)) {
+                        Toast.makeText(this, "הקודים אינם תואמים", Toast.LENGTH_LONG).show();
+                    } else {
+                        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(PIN_KEY, a).apply();
+                        Toast.makeText(this, "הקוד עודכן בהצלחה", Toast.LENGTH_SHORT).show();
+                    }
+                }).show();
     }
 
     private void refreshStatus() {
